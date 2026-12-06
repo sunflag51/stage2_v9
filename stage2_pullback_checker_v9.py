@@ -659,6 +659,7 @@ def analyze_stage_theory(
     chk6_above_50 = c > s50
     chk7_52w_position = (pct_above_52w_low >= min_low_th) and (pct_from_52w_high >= -max_high_dd_th)
 
+    # 修正：条件⑤に200日線との比較も明記
     checklist = [
         ("① 終値 ＞ 150日線・200日線", chk1_above_long, f"終値 {c:.2f} / 150日 {s150:.2f} / 200日 {s200:.2f}"),
         ("② 150日線 ＞ 200日線", chk2_150_above_200, f"150日 {s150:.2f} vs 200日 {s200:.2f}"),
@@ -681,6 +682,7 @@ def analyze_stage_theory(
     s20_rising = bool(s20_slope_pct is not None and s20_slope_pct > 0.0)
     s50_rising = bool(s50_slope_pct is not None and s50_slope_pct > 0.0)
 
+    # 修正：移行期を「直前（near）」と「移行初期（early）」に分離して過度な楽観表示を防止
     is_emerging_stage2 = False
     if is_stage2:
         stage_code = "stage2"
@@ -1132,6 +1134,7 @@ def evaluate_pullback(
     stop_loss_price = valley_line * (1.0 - cfg.stop_buffer_pct / 100.0)
     risk_pct = ((stop_loss_price - last_close) / max(last_close, 1e-9)) * 100.0
 
+    # 新規：自動山線までの上値余地とリスクリワード比（RR比）
     upside_to_mountain_pct = ((mountain_line - last_close) / max(last_close, 1e-9)) * 100.0
     risk_abs = last_close - stop_loss_price
     reward_abs = mountain_line - last_close
@@ -1245,6 +1248,7 @@ def evaluate_pullback(
 
     score = min(100, max(0, score))
 
+    # チャート表示用に直近260営業日（約1年）を保持し、出来高20日平均も付与
     hist_df = stock_df.copy()
     hist_df["SMA20"] = sma20
     hist_df["SMA50"] = calc_sma(close, 50)
@@ -1545,6 +1549,7 @@ def render_price_chart(
     stop_loss = r["stop_loss_price"]
     poc = r["poc_price"]
 
+    # 価格Y軸レンジを表示期間内＋重要水準に合わせて自動調整（潰れ防止）
     price_candidates = [
         float(df["Low"].min()),
         float(df["High"].max()),
@@ -1564,6 +1569,7 @@ def render_price_chart(
     y_min = max(0.0, y_min_raw - y_pad)
     y_max = y_max_raw + y_pad
 
+    # ボックス算出期間が現在の表示範囲内にあるか判定
     box_start = r["box_start_date"]
     box_end = r["box_end_date"]
     box_x0 = box_start if box_start in dates_str else dates_str[0]
@@ -1578,6 +1584,7 @@ def render_price_chart(
             row_heights=[0.74, 0.26],
         )
 
+        # ボックス期間の背景ハイライト（淡いブルーグレー）
         fig.add_vrect(
             x0=box_x0,
             x1=box_x1,
@@ -1587,6 +1594,7 @@ def render_price_chart(
             col=1,
         )
 
+        # 押し目許容ゾーン（谷線〜押し目上限）を半透明グリーン帯で強調
         if show_levels:
             fig.add_hrect(
                 y0=valley,
@@ -1600,6 +1608,7 @@ def render_price_chart(
                 col=1,
             )
 
+        # ローソク足 または 終値ライン
         if chart_style == "ローソク足":
             fig.add_trace(
                 go.Candlestick(
@@ -1630,6 +1639,7 @@ def render_price_chart(
                 col=1,
             )
 
+        # 移動平均線（太さと色を明確に区別）
         if show_ma:
             ma_specs = [
                 ("SMA20", "20日線（短期）", "#f59e0b", 1.4, "solid"),
@@ -1652,6 +1662,7 @@ def render_price_chart(
                         col=1,
                     )
 
+        # 重要水平線（端から端へのトレースにすることでラベル重なりを完全防止し、凡例＆ホバーで自在に確認）
         if show_levels:
             level_specs = [
                 (mountain, f"自動山線（抵抗） {format_price(mountain, mkt)}", "#dc2626", "dash", 1.5),
@@ -1674,6 +1685,7 @@ def render_price_chart(
                     col=1,
                 )
 
+        # 下段：出来高バー（陽線＝緑、陰線＝赤）＋ 20日平均出来高ライン
         vol_colors = [
             "rgba(34, 197, 94, 0.55)" if float(c) >= float(o) else "rgba(239, 68, 68, 0.55)"
             for o, c in zip(df["Open"], df["Close"])
@@ -1721,6 +1733,7 @@ def render_price_chart(
             paper_bgcolor="white",
         )
 
+        # 休日ギャップをなくすためカテゴリ軸を使用し、目盛りを間引いて見やすくする
         fig.update_xaxes(type="category", nticks=8, showgrid=True, gridcolor="rgba(148, 163, 184, 0.2)")
         fig.update_yaxes(
             title_text=f"株価 ({currency_unit})" if currency_unit else "株価",
@@ -1742,6 +1755,7 @@ def render_price_chart(
         st.plotly_chart(fig, use_container_width=True)
         return
 
+    # フォールバック：Altair（Streamlit標準同梱）による2段チャート
     if HAS_ALTAIR:
         st.caption("※ `plotly` 未導入のため Altair モードで描画しています（`pip install plotly` でローソク足操作がさらに快適になります）。")
         alt_df = df.reset_index()
@@ -1832,6 +1846,7 @@ def render_price_chart(
         st.altair_chart(alt.vconcat(upper, vol_bar).resolve_scale(x="shared"), use_container_width=True)
         return
 
+    # 最終フォールバック
     fallback_df = df[["Close", "SMA20", "SMA50", "SMA150", "SMA200"]].copy()
     fallback_df["押し目上限"] = pb_upper
     fallback_df["谷線"] = valley
@@ -1898,12 +1913,8 @@ def main() -> None:
         for idx, hs in enumerate(hot_sectors[:4]):
             with badge_cols[idx]:
                 st.info(
-                    f"**{hs['sector']}**
-
-"
-                    f"{hs['badge']}
-
-"
+                    f"**{hs['sector']}**\n\n"
+                    f"{hs['badge']}\n\n"
                     f"20日騰落: `{hs['ret_20d_pct']:+.1f}%`（指標: `{hs['proxy_ticker']}`）"
                 )
     else:
@@ -1973,6 +1984,7 @@ def main() -> None:
     if load_sector_btn and target_tickers_to_load:
         st.session_state["ticker_text_box"] = ", ".join(target_tickers_to_load)
 
+    # サイドバー（手動追加・パラメータ微調整・チャート表示設定）
     with st.sidebar:
         st.header("カスタム入力・詳細パラメータ")
         tickers_input = st.text_area(
@@ -2060,9 +2072,7 @@ def main() -> None:
         cols = st.columns(min(len(top_candidates), 3))
         for i, item in enumerate(top_candidates[:3]):
             with cols[i]:
-                pickup_md = "
-
-".join([
+                pickup_md = "\n\n".join([
                     f"**{item['ticker']}（{item['stock_name']}）**",
                     f"**市場 / セクター：** {item['market']} ｜ {item['sector']}",
                     f"**ステージ：** {item['stage_info']['badge']}",
@@ -2152,6 +2162,7 @@ def main() -> None:
         with st.expander("📋 Gemini相談用テキストを確認・手動コピーする"):
             st.code(gemini_text, language="text")
 
+        # 5列メトリクス（リスクリワード比・20日線乖離を追加）
         c1, c2, c3, c4, c5 = st.columns(5)
         c1.metric(
             "最新終値 / 押し目上限",
@@ -2209,6 +2220,7 @@ def main() -> None:
             if not da["danger_factors"] and not da["minor_notes"]:
                 st.success("高値圏での売り抜け警戒・特殊メモはありません。")
 
+        # 見やすい2段構成チャート描画
         render_price_chart(
             r,
             view_days=chart_view_days,
